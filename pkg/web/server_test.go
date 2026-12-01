@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jefflunt/kamal-watch"
 	"github.com/jefflunt/kamal-watch/config"
@@ -840,5 +841,83 @@ func TestPerServerCPUToggleAndAlwaysPresentShutdownPill(t *testing.T) {
 
 	if !strings.Contains(serverHTML, `id="pill-shutdown-compute-01"`) {
 		t.Errorf("expected always-present shutdown pill on online server.html")
+	}
+}
+
+func TestCollapsibleHistoryTray(t *testing.T) {
+	srv, err := NewServer(config.DefaultConfig(), nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create server: %v", err)
+	}
+
+	deployedAt := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	inv := &models.ServerInventory{
+		ServerName: "compute-02",
+		Host:       "10.0.0.12",
+		Online:     true,
+		Apps: map[string]*models.KamalApp{
+			"my-app": {
+				Name:           "my-app",
+				ActiveVersion:  "abcdef1234567890",
+				LastDeployedBy: "jeff",
+				LastDeployedAt: &deployedAt,
+				DeployHistory: []models.DeployEvent{
+					{
+						Timestamp: deployedAt,
+						User:      "jeff",
+						Action:    "booted app version abcdef1234",
+						Version:   "abcdef1234567890",
+					},
+				},
+			},
+		},
+	}
+
+	var partialBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&partialBuf, "servers_partial.html", DashboardData{
+		Servers: []*models.ServerInventory{inv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute servers_partial.html: %v", err)
+	}
+	partialHTML := partialBuf.String()
+
+	// History control should be a toggle button, not a page-navigation link
+	if !strings.Contains(partialHTML, `id="history-btn-compute-02-my-app"`) {
+		t.Errorf("expected History toggle button id in servers_partial.html")
+	}
+	if !strings.Contains(partialHTML, `onclick="toggleHistory('compute-02-my-app')"`) {
+		t.Errorf("expected History button to invoke toggleHistory('compute-02-my-app')")
+	}
+	if strings.Contains(partialHTML, `>History</a>`) {
+		t.Errorf("expected History NOT to be rendered as a page-navigation anchor")
+	}
+
+	// Collapsible tray row should be default-collapsed (hidden) and contain audit history
+	if !strings.Contains(partialHTML, `data-history="compute-02-my-app" class="hidden`) {
+		t.Errorf("expected history tray row to be default-collapsed with data-history attribute")
+	}
+	if !strings.Contains(partialHTML, "KAMAL DEPLOYMENT HISTORY :: my-app") {
+		t.Errorf("expected history tray header for my-app")
+	}
+	if !strings.Contains(partialHTML, "booted app version abcdef1234") {
+		t.Errorf("expected deployment event action inside history tray")
+	}
+
+	// index.html should define toggleHistory and preserve expanded history trays on refresh
+	var indexBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&indexBuf, "index.html", DashboardData{
+		Servers: []*models.ServerInventory{inv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute index.html: %v", err)
+	}
+	indexHTML := indexBuf.String()
+
+	if !strings.Contains(indexHTML, "function toggleHistory(historyId)") {
+		t.Errorf("expected index.html to define toggleHistory")
+	}
+	if !strings.Contains(indexHTML, "expandedHistory") {
+		t.Errorf("expected index.html to preserve expanded history trays across polling refreshes")
 	}
 }

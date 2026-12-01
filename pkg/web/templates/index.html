@@ -142,6 +142,26 @@
       }
     }
 
+    function toggleHistory(historyId) {
+      const rows = document.querySelectorAll(`[data-history="${historyId}"]`);
+      const btn = document.getElementById(`history-btn-${historyId}`);
+      if (rows.length === 0) return;
+      const willExpand = rows[0].classList.contains('hidden');
+
+      rows.forEach(r => {
+        if (willExpand) {
+          r.classList.remove('hidden');
+        } else {
+          r.classList.add('hidden');
+        }
+      });
+
+      if (btn) {
+        btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+        btn.innerText = willExpand ? 'Hide History' : 'History';
+      }
+    }
+
     function expandAll() {
       document.querySelectorAll('[data-service]').forEach(r => r.classList.remove('hidden'));
       document.querySelectorAll('[id^="icon-"]').forEach(i => {
@@ -155,6 +175,11 @@
       document.querySelectorAll('[id^="icon-"]').forEach(i => {
         i.innerText = '+ ';
         i.className = 'text-[#d29922] hover:text-white transition-transform duration-150 inline-block font-bold text-xs';
+      });
+      document.querySelectorAll('[data-history]').forEach(r => r.classList.add('hidden'));
+      document.querySelectorAll('[id^="history-btn-"]').forEach(btn => {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.innerText = 'History';
       });
     }
 
@@ -264,6 +289,13 @@
               if (svc) expanded.add(svc);
             }
           });
+          const expandedHistory = new Set();
+          document.querySelectorAll('[data-history]').forEach(el => {
+            if (!el.classList.contains('hidden')) {
+              const hist = el.getAttribute('data-history');
+              if (hist) expandedHistory.add(hist);
+            }
+          });
 
           const container = document.getElementById('servers-container');
           container.innerHTML = html;
@@ -275,6 +307,14 @@
             if (icon) {
               icon.innerText = '::';
               icon.className = 'text-[#58a6ff] hover:text-white transition-transform duration-150 inline-block font-bold text-xs';
+            }
+          });
+          expandedHistory.forEach(id => {
+            document.querySelectorAll(`[data-history="${id}"]`).forEach(el => el.classList.remove('hidden'));
+            const btn = document.getElementById(`history-btn-${id}`);
+            if (btn) {
+              btn.setAttribute('aria-expanded', 'true');
+              btn.innerText = 'Hide History';
             }
           });
 

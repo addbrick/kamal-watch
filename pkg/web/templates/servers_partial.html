@@ -196,9 +196,56 @@
                 {{ if $app.ActiveVersion }}{{ shortHash $app.ActiveVersion }}{{ else }}-{{ end }}
               </td>
               <td class="py-2 px-3 text-center" onclick="event.stopPropagation()">
-                <a href="/server/{{ $srv.ServerName }}/app/{{ $appName }}" class="text-[#58a6ff] hover:text-white text-[11px] underline">
+                <button type="button" id="history-btn-{{ $srv.ServerName }}-{{ $appName }}" onclick="toggleHistory('{{ $srv.ServerName }}-{{ $appName }}')" class="text-[#58a6ff] hover:text-white text-[11px] underline cursor-pointer font-mono" aria-expanded="false">
                   History
-                </a>
+                </button>
+              </td>
+            </tr>
+
+            <!-- Collapsible Deployment History Tray (Default Collapsed) -->
+            <tr data-history="{{ $srv.ServerName }}-{{ $appName }}" class="hidden bg-[#0c1017] border-b border-[#30363d]">
+              <td colspan="10" class="p-3">
+                <div class="border border-[#30363d] bg-[#0d1117] rounded overflow-hidden">
+                  <div class="bg-[#1f242c] px-3 py-1.5 border-b border-[#30363d] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span class="text-white font-bold">KAMAL DEPLOYMENT HISTORY :: {{ $appName }}</span>
+                    <div class="text-[#8b949e] flex items-center gap-3">
+                      {{ if $app.ActiveVersion }}
+                        <span>Version: <span class="text-[#d29922]">{{ shortHash $app.ActiveVersion }}</span></span>
+                      {{ end }}
+                      {{ if $app.LastDeployedBy }}
+                        <span>Last deployed by <span class="text-[#c9d1d9]">{{ $app.LastDeployedBy }}</span> {{ timeAgo $app.LastDeployedAt }}</span>
+                      {{ end }}
+                    </div>
+                  </div>
+                  <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                    <table class="w-full text-left font-mono text-[11px] border-collapse">
+                      <thead>
+                        <tr class="bg-[#161b22] text-[#8b949e] border-b border-[#30363d] text-[10px]">
+                          <th class="py-1 px-3">TIMESTAMP</th>
+                          <th class="py-1 px-3">DEPLOYER</th>
+                          <th class="py-1 px-3">ACTION</th>
+                          <th class="py-1 px-3 text-right">VERSION TAG</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-[#21262d]">
+                        {{ range $app.DeployHistory }}
+                        <tr class="hover:bg-[#1f242c]">
+                          <td class="py-1 px-3 text-[#8b949e] whitespace-nowrap">{{ .Timestamp.Format "2006-01-02 15:04:05 MST" }}</td>
+                          <td class="py-1 px-3 text-[#58a6ff] whitespace-nowrap">{{ .User }}</td>
+                          <td class="py-1 px-3 text-[#c9d1d9]">{{ .Action }}</td>
+                          <td class="py-1 px-3 text-right text-[#d29922]">
+                            {{ if .Version }}<span class="bg-[#21262d] px-1.5 py-0.2 rounded border border-[#30363d]">{{ shortHash .Version }}</span>{{ else }}-{{ end }}
+                          </td>
+                        </tr>
+                        {{ else }}
+                        <tr>
+                          <td colspan="4" class="py-4 text-center text-[#8b949e]">No deployment audit logs found.</td>
+                        </tr>
+                        {{ end }}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </td>
             </tr>
 
