@@ -120,6 +120,35 @@
       applyCpuView(serverName);
     }
 
+    function getHostServicesState(serverName) {
+      if (!serverName) return 'open';
+      return localStorage.getItem('kamal-watch-host-services-' + serverName) || 'open';
+    }
+
+    function applyHostServicesState(serverName) {
+      document.querySelectorAll('[data-host-services]').forEach(container => {
+        const srv = container.dataset.hostServices;
+        if (serverName && srv !== serverName) return;
+        const isCollapsed = getHostServicesState(srv) === 'collapsed';
+        if (isCollapsed) {
+          container.classList.add('hidden');
+        } else {
+          container.classList.remove('hidden');
+        }
+        const btn = document.getElementById(`host-services-toggle-${srv}`);
+        if (btn) {
+          btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        }
+      });
+    }
+
+    function toggleHostServices(serverName) {
+      if (!serverName) return;
+      const nextState = getHostServicesState(serverName) === 'collapsed' ? 'open' : 'collapsed';
+      localStorage.setItem('kamal-watch-host-services-' + serverName, nextState);
+      applyHostServicesState(serverName);
+    }
+
     function toggleService(serviceId) {
       const rows = document.querySelectorAll(`[data-service="${serviceId}"]`);
       const icon = document.getElementById(`icon-${serviceId}`);
@@ -318,8 +347,9 @@
             }
           });
 
-          // Re-apply persisted CPU view preference (unified vs per-core)
+          // Re-apply persisted CPU view and per-host services visibility preferences
           applyCpuView();
+          applyHostServicesState();
 
           // Re-apply running pill states
           if (typeof applyRunningPillStates === 'function') {
@@ -331,8 +361,9 @@
       }
     }
 
-    // Initialize persisted CPU view and pill states on initial load
+    // Initialize persisted CPU view, per-host services visibility, and pill states on initial load
     applyCpuView();
+    applyHostServicesState();
     if (typeof applyRunningPillStates === 'function') {
       applyRunningPillStates();
     }

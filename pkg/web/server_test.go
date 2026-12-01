@@ -921,3 +921,55 @@ func TestCollapsibleHistoryTray(t *testing.T) {
 		t.Errorf("expected index.html to preserve expanded history trays across polling refreshes")
 	}
 }
+
+func TestPerHostServicesTogglePersistence(t *testing.T) {
+	srv, err := NewServer(config.DefaultConfig(), nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create server: %v", err)
+	}
+
+	inv := &models.ServerInventory{
+		ServerName: "compute-03",
+		Host:       "10.0.0.13",
+		Online:     true,
+		Apps:       make(map[string]*models.KamalApp),
+	}
+
+	var partialBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&partialBuf, "servers_partial.html", DashboardData{
+		Servers: []*models.ServerInventory{inv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute servers_partial.html: %v", err)
+	}
+	partialHTML := partialBuf.String()
+
+	if !strings.Contains(partialHTML, `id="host-services-toggle-compute-03"`) {
+		t.Errorf("expected clickable host services toggle button id in servers_partial.html")
+	}
+	if !strings.Contains(partialHTML, `onclick="toggleHostServices('compute-03')"`) {
+		t.Errorf("expected hostname+IP button to invoke toggleHostServices('compute-03')")
+	}
+	if !strings.Contains(partialHTML, `data-host-services="compute-03" class="overflow-x-auto w-full"`) {
+		t.Errorf("expected services container to be default-open with data-host-services attribute")
+	}
+
+	var indexBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&indexBuf, "index.html", DashboardData{
+		Servers: []*models.ServerInventory{inv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute index.html: %v", err)
+	}
+	indexHTML := indexBuf.String()
+
+	if !strings.Contains(indexHTML, `'kamal-watch-host-services-' + serverName`) {
+		t.Errorf("expected index.html to persist per-host services state in localStorage")
+	}
+	if !strings.Contains(indexHTML, "function toggleHostServices(serverName)") {
+		t.Errorf("expected index.html to define toggleHostServices")
+	}
+	if !strings.Contains(indexHTML, "applyHostServicesState()") {
+		t.Errorf("expected index.html to apply persisted host services state on load and refresh")
+	}
+}
