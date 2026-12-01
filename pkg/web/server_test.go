@@ -674,13 +674,24 @@ func TestHostSettingsModalTemplateStructure(t *testing.T) {
 		{"reboot command label", `Reboot Command`},
 		{"reboot command textarea", `id="host-settings-reboot-cmd"`},
 		{"reboot textarea multi-line rows", `<textarea id="host-settings-reboot-cmd" rows="4"`},
+		{"shutdown command label", `Shutdown Command`},
+		{"shutdown command textarea", `id="host-settings-shutdown-cmd"`},
+		{"shutdown textarea multi-line rows", `<textarea id="host-settings-shutdown-cmd" rows="4"`},
 		{"textarea resize-y support", `resize-y`},
 		{"status feedback", `id="host-settings-status"`},
 		{"close button", `id="host-settings-close-btn"`},
 		{"save button", `id="host-settings-save-btn"`},
+		{"shutdown confirmation modal", `id="shutdown-confirm-modal"`},
+		{"shutdown confirmation target", `id="shutdown-confirm-target"`},
+		{"shutdown confirmation command preview", `id="shutdown-confirm-cmd"`},
+		{"shutdown confirmation cancel button", `id="shutdown-confirm-cancel-btn"`},
+		{"shutdown confirmation submit button", `id="shutdown-confirm-submit-btn"`},
+		{"shutdown confirmation open handler", `openShutdownConfirmModal`},
+		{"shutdown confirmation submit handler", `confirmShutdownAction`},
 		{"background executor", `executePillAction`},
 		{"running state tracker", `runningHostActions`},
 		{"pill spinner update logic", `rebooting...`},
+		{"pill shutdown spinner label", `shutting down...`},
 		{"pill update spinner label", `updating...`},
 		{"reboot minimum 5s spinner", `elapsed < 5000`},
 		{"dynamic pill keeper on refresh", `ensurePillElement`},
@@ -745,5 +756,89 @@ func TestTemplatesRenderOfflinePillAndRebootSpinnerLogic(t *testing.T) {
 	}
 	if !strings.Contains(serverHTML, `data-server-header="prod-node-02"`) {
 		t.Errorf("expected server.html to include data-server-header, got: %s", serverHTML)
+	}
+	if strings.Contains(serverHTML, `id="pill-shutdown-prod-node-02"`) {
+		t.Errorf("expected offline server.html NOT to render shutdown pill")
+	}
+}
+
+func TestPerServerCPUToggleAndAlwaysPresentShutdownPill(t *testing.T) {
+	srv, err := NewServer(config.DefaultConfig(), nil, nil)
+	if err != nil {
+		t.Fatalf("failed to create server: %v", err)
+	}
+
+	onlineCleanInv := &models.ServerInventory{
+		ServerName: "compute-01",
+		Host:       "10.0.0.11",
+		Online:     true,
+		Health: models.HostHealth{
+			CPUSockets:       1,
+			CPUCores:         16,
+			CPUModel:         "AMD 5950X",
+			CPUUsagePerc:     12.5,
+			CPUCoresUsage:    []float64{10.0, 15.0},
+			RebootRequired:   false,
+			UpdatesAvailable: 0,
+			SecurityUpdates:  0,
+		},
+		Apps: make(map[string]*models.KamalApp),
+	}
+
+	// 1. servers_partial.html: per-server CPU toggle + always-present shutdown pill (no reboot/update needed)
+	var partialBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&partialBuf, "servers_partial.html", DashboardData{
+		Servers: []*models.ServerInventory{onlineCleanInv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute servers_partial.html: %v", err)
+	}
+	partialHTML := partialBuf.String()
+
+	if !strings.Contains(partialHTML, `data-cpu-server="compute-01"`) {
+		t.Errorf("expected servers_partial.html to scope CPU meter with data-cpu-server")
+	}
+	if !strings.Contains(partialHTML, `onclick="toggleCpuView('compute-01')"`) {
+		t.Errorf("expected servers_partial.html CPU button to call toggleCpuView('compute-01')")
+	}
+	if !strings.Contains(partialHTML, `id="pill-shutdown-compute-01"`) {
+		t.Errorf("expected always-present shutdown pill on online server in servers_partial.html")
+	}
+	if !strings.Contains(partialHTML, `onclick="executePillAction('compute-01', '10.0.0.11', 'shutdown')"`) {
+		t.Errorf("expected shutdown pill to trigger executePillAction with 'shutdown' type")
+	}
+	if strings.Contains(partialHTML, `id="pill-reboot-compute-01"`) {
+		t.Errorf("expected reboot pill NOT to render when RebootRequired is false")
+	}
+	if strings.Contains(partialHTML, `id="pill-update-compute-01"`) {
+		t.Errorf("expected update pill NOT to render when UpdatesAvailable is 0")
+	}
+
+	// 2. index.html: per-server localStorage key and scoped selector
+	var indexBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&indexBuf, "index.html", DashboardData{
+		Servers: []*models.ServerInventory{onlineCleanInv},
+		Version: kamalwatch.Version(),
+	}); err != nil {
+		t.Fatalf("execute index.html: %v", err)
+	}
+	indexHTML := indexBuf.String()
+
+	if !strings.Contains(indexHTML, `'kamal-watch-cpu-view-' + serverName`) {
+		t.Errorf("expected index.html to persist CPU view per server in localStorage")
+	}
+	if !strings.Contains(indexHTML, `document.querySelectorAll('[data-cpu-server]')`) {
+		t.Errorf("expected index.html to apply CPU view per [data-cpu-server] container")
+	}
+
+	// 3. server.html: always-present shutdown pill on online host detail page
+	var serverBuf strings.Builder
+	if err := srv.tmpl.ExecuteTemplate(&serverBuf, "server.html", onlineCleanInv); err != nil {
+		t.Fatalf("execute server.html: %v", err)
+	}
+	serverHTML := serverBuf.String()
+
+	if !strings.Contains(serverHTML, `id="pill-shutdown-compute-01"`) {
+		t.Errorf("expected always-present shutdown pill on online server.html")
 	}
 }

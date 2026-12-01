@@ -89,27 +89,35 @@
     let activeEventSource = null;
     let rawLogLines = [];
 
-    function getCpuView() {
+    function getCpuView(serverName) {
+      if (serverName) {
+        const perServer = localStorage.getItem('kamal-watch-cpu-view-' + serverName);
+        if (perServer) return perServer;
+      }
       return localStorage.getItem('kamal-watch-cpu-view') || 'per-core';
     }
 
-    function applyCpuView(view) {
-      const currentView = view || getCpuView();
-      const isUnified = currentView === 'unified';
-      document.querySelectorAll('.cpu-unified').forEach(el => {
-        if (isUnified) el.classList.remove('hidden');
-        else el.classList.add('hidden');
-      });
-      document.querySelectorAll('.cpu-per-core').forEach(el => {
-        if (isUnified) el.classList.add('hidden');
-        else el.classList.remove('hidden');
+    function applyCpuView(serverName) {
+      document.querySelectorAll('[data-cpu-server]').forEach(container => {
+        const srv = container.dataset.cpuServer;
+        if (serverName && srv !== serverName) return;
+        const isUnified = getCpuView(srv) === 'unified';
+        container.querySelectorAll('.cpu-unified').forEach(el => {
+          if (isUnified) el.classList.remove('hidden');
+          else el.classList.add('hidden');
+        });
+        container.querySelectorAll('.cpu-per-core').forEach(el => {
+          if (isUnified) el.classList.add('hidden');
+          else el.classList.remove('hidden');
+        });
       });
     }
 
-    function toggleCpuView() {
-      const newView = getCpuView() === 'unified' ? 'per-core' : 'unified';
-      localStorage.setItem('kamal-watch-cpu-view', newView);
-      applyCpuView(newView);
+    function toggleCpuView(serverName) {
+      if (!serverName) return;
+      const newView = getCpuView(serverName) === 'unified' ? 'per-core' : 'unified';
+      localStorage.setItem('kamal-watch-cpu-view-' + serverName, newView);
+      applyCpuView(serverName);
     }
 
     function toggleService(serviceId) {

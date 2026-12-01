@@ -44,6 +44,20 @@
         </p>
       </div>
 
+      <!-- Shutdown Command -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="host-settings-shutdown-cmd" class="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#f85149]">
+            Shutdown Command
+          </label>
+          <span class="text-[10px] font-mono text-[#8b949e]">multi-line textarea</span>
+        </div>
+        <textarea id="host-settings-shutdown-cmd" rows="4" placeholder="e.g.&#10;sudo shutdown -h now" class="w-full bg-[#0d1117] border border-[#30363d] focus-within:border-[#58a6ff] text-white font-mono text-xs rounded p-3 outline-none resize-y placeholder-[#6e7681]" spellcheck="false" autocomplete="off" oninput="handleHostSettingsInput()"></textarea>
+        <p class="text-[10px] font-mono text-[#8b949e]">
+          Shell commands executed after confirmation when clicking the shutdown pill.
+        </p>
+      </div>
+
       <!-- Status Feedback -->
       <div id="host-settings-status" class="hidden text-xs font-mono text-[#7ee787] bg-[#238636]/10 border border-[#238636]/30 px-3 py-1.5 rounded">
         Settings saved.
@@ -67,9 +81,54 @@
   </div>
 </div>
 
+<!-- Shutdown Confirmation Modal -->
+<div id="shutdown-confirm-modal" onclick="if(event.target === this) closeShutdownConfirmModal()" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 transition-opacity" style="justify-content:center;box-sizing:border-box;">
+  <div class="bg-[#161b22] border border-[#da3633] rounded-md shadow-2xl flex flex-col max-h-[85vh] overflow-hidden" style="width:95%;max-width:540px;max-height:85vh;box-sizing:border-box;margin:auto;">
+    <!-- Modal Header -->
+    <div class="px-5 py-3.5 bg-[#1f242c] border-b border-[#30363d] flex items-center justify-between">
+      <h3 class="text-white font-mono font-bold text-sm sm:text-base flex items-center gap-2">
+        <span class="text-[#f85149]">!</span>
+        <span>Confirm Shutdown :: <span id="shutdown-confirm-target" class="text-[#f85149]"></span></span>
+      </h3>
+      <button type="button" onclick="closeShutdownConfirmModal()" title="Cancel (Esc)" class="text-[#8b949e] hover:text-white font-mono text-sm px-2 py-0.5 rounded hover:bg-[#30363d] transition-colors cursor-pointer">
+        ✕
+      </button>
+    </div>
+
+    <!-- Modal Body -->
+    <div class="p-5 bg-[#161b22] overflow-y-auto space-y-4">
+      <p class="text-xs font-mono text-[#c9d1d9] leading-relaxed">
+        Are you sure you want to shut down <span id="shutdown-confirm-host" class="text-white font-bold"></span>? This will power off the host and stop all running services.
+      </p>
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#8b949e]">
+          Command to Execute
+        </div>
+        <pre id="shutdown-confirm-cmd" class="w-full bg-[#0d1117] border border-[#30363d] text-[#f85149] font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre-wrap break-all"></pre>
+      </div>
+    </div>
+
+    <!-- Modal Footer Actions -->
+    <div class="px-5 py-3.5 bg-[#1f242c] border-t border-[#30363d] flex items-center justify-between">
+      <div class="text-[11px] font-mono text-[#8b949e] hidden sm:block">
+        <span class="px-1.5 py-0.5 rounded bg-[#0d1117] border border-[#30363d] text-white">Esc</span> to cancel
+      </div>
+      <div class="flex items-center justify-end gap-3 ml-auto">
+        <button type="button" id="shutdown-confirm-cancel-btn" onclick="closeShutdownConfirmModal()" class="px-4 py-1.5 rounded bg-[#21262d] hover:bg-[#30363d] text-[#c9d1d9] hover:text-white font-mono text-xs border border-[#30363d] transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" id="shutdown-confirm-submit-btn" onclick="confirmShutdownAction()" class="px-4 py-1.5 rounded bg-[#da3633] hover:bg-[#f85149] text-white font-mono text-xs font-semibold transition-colors cursor-pointer">
+          Confirm Shutdown
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
   let activeSettingsHost = '';
   let activeSettingsServer = '';
+  let pendingShutdownAction = null;
   const runningHostActions = new Map();
 
   function getHostCmdKey(type, host) {
@@ -98,9 +157,11 @@
 
     const updateArea = document.getElementById('host-settings-update-cmd');
     const rebootArea = document.getElementById('host-settings-reboot-cmd');
+    const shutdownArea = document.getElementById('host-settings-shutdown-cmd');
 
     if (updateArea) updateArea.value = getHostCmd('update', host, serverName);
     if (rebootArea) rebootArea.value = getHostCmd('reboot', host, serverName);
+    if (shutdownArea) shutdownArea.value = getHostCmd('shutdown', host, serverName);
 
     const statusEl = document.getElementById('host-settings-status');
     if (statusEl) statusEl.classList.add('hidden');
@@ -125,14 +186,17 @@
     if (!activeSettingsHost) return;
     const updateArea = document.getElementById('host-settings-update-cmd');
     const rebootArea = document.getElementById('host-settings-reboot-cmd');
+    const shutdownArea = document.getElementById('host-settings-shutdown-cmd');
 
     if (updateArea) setHostCmd('update', activeSettingsHost, updateArea.value);
     if (rebootArea) setHostCmd('reboot', activeSettingsHost, rebootArea.value);
+    if (shutdownArea) setHostCmd('shutdown', activeSettingsHost, shutdownArea.value);
 
     // Also mirror to activeSettingsServer name if different
     if (activeSettingsServer && activeSettingsServer !== activeSettingsHost) {
       if (updateArea) setHostCmd('update', activeSettingsServer, updateArea.value);
       if (rebootArea) setHostCmd('reboot', activeSettingsServer, rebootArea.value);
+      if (shutdownArea) setHostCmd('shutdown', activeSettingsServer, shutdownArea.value);
     }
   }
 
@@ -150,6 +214,47 @@
     }
   }
 
+  function openShutdownConfirmModal(serverName, host, cmd) {
+    pendingShutdownAction = { serverName, host, cmd };
+
+    const targetEl = document.getElementById('shutdown-confirm-target');
+    const hostEl = document.getElementById('shutdown-confirm-host');
+    const cmdEl = document.getElementById('shutdown-confirm-cmd');
+
+    if (targetEl) targetEl.textContent = `${serverName} (${host})`;
+    if (hostEl) hostEl.textContent = `${serverName}@${host}`;
+    if (cmdEl) cmdEl.textContent = cmd;
+
+    const modal = document.getElementById('shutdown-confirm-modal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      const cancelBtn = document.getElementById('shutdown-confirm-cancel-btn');
+      if (cancelBtn) setTimeout(() => cancelBtn.focus(), 50);
+    }
+  }
+
+  function closeShutdownConfirmModal() {
+    const modal = document.getElementById('shutdown-confirm-modal');
+    if (modal) modal.classList.add('hidden');
+    pendingShutdownAction = null;
+  }
+
+  function confirmShutdownAction() {
+    if (!pendingShutdownAction) {
+      closeShutdownConfirmModal();
+      return;
+    }
+    const { serverName, host, cmd } = pendingShutdownAction;
+    closeShutdownConfirmModal();
+    runHostAction(serverName, host, 'shutdown', cmd);
+  }
+
+  function getRunningPillLabel(type) {
+    if (type === 'reboot') return 'rebooting...';
+    if (type === 'shutdown') return 'shutting down...';
+    return 'updating...';
+  }
+
   function ensurePillElement(serverName, type) {
     const pillId = `pill-${type}-${serverName}`;
     let pill = document.getElementById(pillId);
@@ -160,12 +265,12 @@
         pill.type = 'button';
         pill.id = pillId;
         pill.dataset.dynamic = 'true';
-        pill.className = type === 'reboot'
+        pill.className = (type === 'reboot' || type === 'shutdown')
           ? 'bg-[#da3633]/20 hover:bg-[#da3633]/40 border border-[#da3633] text-[#f85149] px-1.5 py-0.2 rounded text-[10px] font-semibold cursor-pointer transition-colors inline-flex items-center gap-1'
           : 'bg-[#d29922]/20 hover:bg-[#d29922]/40 border border-[#d29922] text-[#d29922] px-1.5 py-0.2 rounded text-[10px] font-semibold cursor-pointer transition-colors inline-flex items-center gap-1';
         pill.innerHTML = `
           <span class="pill-spinner"><svg class="animate-spin h-2.5 w-2.5 text-current inline" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg></span>
-          <span class="pill-label">${type === 'reboot' ? 'rebooting...' : 'updating...'}</span>
+          <span class="pill-label">${getRunningPillLabel(type)}</span>
         `;
         header.appendChild(pill);
       }
@@ -192,7 +297,7 @@
         if (!label.dataset.origText) {
           label.dataset.origText = label.textContent;
         }
-        label.textContent = type === 'reboot' ? 'rebooting...' : 'updating...';
+        label.textContent = getRunningPillLabel(type);
       }
     } else {
       if (pill.dataset.dynamic === 'true') {
@@ -218,21 +323,10 @@
     }
   }
 
-  async function executePillAction(serverName, host, type) {
+  async function runHostAction(serverName, host, type, cmd) {
     const actionKey = `${serverName}:${type}`;
     if (runningHostActions.get(actionKey)) {
       return; // Already executing
-    }
-
-    const cmd = getHostCmd(type, host, serverName).trim();
-    if (!cmd) {
-      // Prompt user to configure the command in host settings dialog
-      openHostSettingsModal(serverName, host);
-      const targetArea = type === 'reboot' 
-        ? document.getElementById('host-settings-reboot-cmd') 
-        : document.getElementById('host-settings-update-cmd');
-      if (targetArea) targetArea.focus();
-      return;
     }
 
     const startTime = Date.now();
@@ -248,10 +342,10 @@
       // Response output can be read or logged
       await res.json().catch(() => null);
     } catch (err) {
-      // For reboot commands, the host goes offline during reboot which may reset/abort the request; that's expected
+      // For reboot/shutdown commands, the host goes offline which may reset/abort the request; that's expected
       console.warn(`Action ${type} on ${serverName}:`, err);
     } finally {
-      if (type === 'reboot') {
+      if (type === 'reboot' || type === 'shutdown') {
         const elapsed = Date.now() - startTime;
         if (elapsed < 5000) {
           await new Promise(r => setTimeout(r, 5000 - elapsed));
@@ -266,17 +360,51 @@
     }
   }
 
+  async function executePillAction(serverName, host, type) {
+    const actionKey = `${serverName}:${type}`;
+    if (runningHostActions.get(actionKey)) {
+      return; // Already executing
+    }
+
+    const cmd = getHostCmd(type, host, serverName).trim();
+    if (!cmd) {
+      // Prompt user to configure the command in host settings dialog
+      openHostSettingsModal(serverName, host);
+      const areaId = type === 'reboot'
+        ? 'host-settings-reboot-cmd'
+        : type === 'shutdown'
+          ? 'host-settings-shutdown-cmd'
+          : 'host-settings-update-cmd';
+      const targetArea = document.getElementById(areaId);
+      if (targetArea) setTimeout(() => targetArea.focus(), 60);
+      return;
+    }
+
+    if (type === 'shutdown') {
+      openShutdownConfirmModal(serverName, host, cmd);
+      return;
+    }
+
+    return runHostAction(serverName, host, type, cmd);
+  }
+
   // Backward-compatible alias
   window.openCommandModal = function(serverName, host, type) {
     executePillAction(serverName, host, type);
   };
 
-  // Keyboard shortcut: Esc to close modal
+  // Keyboard shortcut: Esc to close open modals
   document.addEventListener('keydown', function(e) {
-    const modal = document.getElementById('host-settings-modal');
-    if (!modal || modal.classList.contains('hidden')) return;
+    if (e.key !== 'Escape') return;
 
-    if (e.key === 'Escape') {
+    const shutdownModal = document.getElementById('shutdown-confirm-modal');
+    if (shutdownModal && !shutdownModal.classList.contains('hidden')) {
+      closeShutdownConfirmModal();
+      return;
+    }
+
+    const settingsModal = document.getElementById('host-settings-modal');
+    if (settingsModal && !settingsModal.classList.contains('hidden')) {
       closeHostSettingsModal();
     }
   });

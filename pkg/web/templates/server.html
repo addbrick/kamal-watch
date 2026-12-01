@@ -49,6 +49,10 @@
               <span class="pill-label">{{ if gt .Health.UpdatesAvailable 0 }}{{ .Health.UpdatesAvailable }}{{ else }}{{ .Health.SecurityUpdates }}{{ end }} updates</span>
             </button>
           {{ end }}
+          <button type="button" id="pill-shutdown-{{ .ServerName }}" onclick="executePillAction('{{ .ServerName }}', '{{ .Host }}', 'shutdown')" class="px-1.5 py-0.2 rounded border border-[#da3633] bg-[#da3633]/20 hover:bg-[#da3633]/40 text-[#f85149] font-semibold cursor-pointer transition-colors inline-flex items-center gap-1" title="Shutdown {{ .ServerName }}">
+            <span class="pill-spinner hidden"><svg class="animate-spin h-2.5 w-2.5 text-current inline" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg></span>
+            <span class="pill-label">shutdown</span>
+          </button>
         {{ end }}
         <span class="px-1.5 py-0.2 rounded border {{ if .Online }}border-[#238636] bg-[#238636]/20 text-[#7ee787]{{ else }}border-[#da3633] bg-[#da3633]/20 text-[#f85149]{{ end }}" {{ if and (not .Online) .Error }}title="{{ .Error }}"{{ end }}>{{ if .Online }}ONLINE{{ else }}OFFLINE{{ end }}</span>
         <span class="text-[#30363d]">|</span>

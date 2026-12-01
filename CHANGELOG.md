@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-01
+
+### Added
+- Always-present `shutdown` action pill on online servers across both the main dashboard and host detail views.
+- Configurable multi-line "Shutdown Command" textarea in the per-host settings dialog (gear icon), persisted per host in `localStorage`.
+- Dedicated shutdown confirmation modal displaying the target server and exact command before executing shutdown, with `Esc` cancel support and a minimum 5-second `shutting down...` animated pill spinner.
+
+### Changed
+- Clicking a server's CPU name/label now toggles unified vs. per-core CPU meter view independently for that specific server (persisted per server in `localStorage`) instead of toggling all servers at once.
+
 ## [0.9.1] - 2026-11-13
 
 ### Changed
