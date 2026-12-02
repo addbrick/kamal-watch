@@ -20,8 +20,10 @@ import (
 )
 
 const (
-	initialBackoff = 4 * time.Second
-	maxBackoff     = 60 * time.Second
+	initialBackoff  = 4 * time.Second
+	maxBackoff      = 60 * time.Second
+	sshDialTimeout  = 6 * time.Second
+	sshAgentTimeout = 6 * time.Second
 )
 
 type BackoffError struct {
@@ -167,6 +169,29 @@ func hostKeyCallbackForServer(cfg config.ServerConfig) (ssh.HostKeyCallback, err
 	return cb, nil
 }
 
+func agentClientWithDeadline(conn net.Conn, timeout time.Duration) (agent.Agent, error) {
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("set ssh agent deadline: %w", err)
+	}
+	return agent.NewClient(conn), nil
+}
+
+func dialSSHAgent(sock string, timeout time.Duration) (agent.Agent, net.Conn, error) {
+	if sock == "" {
+		return nil, nil, nil
+	}
+	conn, err := net.DialTimeout("unix", sock, timeout)
+	if err != nil {
+		return nil, nil, fmt.Errorf("connect to ssh agent %s: %w", sock, err)
+	}
+	client, err := agentClientWithDeadline(conn, timeout)
+	if err != nil {
+		return nil, nil, err
+	}
+	return client, conn, nil
+}
+
 // signerForKey parses a private key. A passphrase-protected key is used
 // through the ssh agent instead, picking the agent key that matches it.
 // dialAgent returns a nil agent when none is configured.
@@ -251,16 +276,12 @@ func (p *SSHPool) GetClient(serverName string) (*ssh.Client, error) {
 		}
 	}()
 	dialAgent := func() (agent.Agent, error) {
-		sock := os.Getenv("SSH_AUTH_SOCK")
-		if sock == "" {
-			return nil, nil
-		}
-		conn, err := net.Dial("unix", sock)
+		client, conn, err := dialSSHAgent(os.Getenv("SSH_AUTH_SOCK"), sshAgentTimeout)
 		if err != nil {
-			return nil, fmt.Errorf("connect to ssh agent %s: %w", sock, err)
+			return nil, err
 		}
 		agentConn = conn
-		return agent.NewClient(conn), nil
+		return client, nil
 	}
 
 	signer, err := signerForKey(keyBytes, dialAgent)
@@ -279,7 +300,7 @@ func (p *SSHPool) GetClient(serverName string) (*ssh.Client, error) {
 			ssh.PublicKeys(signer),
 		},
 		HostKeyCallback: hostKeyCallback,
-		Timeout:         6 * time.Second,
+		Timeout:         sshDialTimeout,
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)

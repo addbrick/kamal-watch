@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-01
+
+### Added
+- Support for passphrase-protected OpenSSH private keys via `ssh-agent` (`SSH_AUTH_SOCK`), matching only the agent signer corresponding to the configured `key_path` public key so unencrypted keys remain unaffected and `MaxAuthTries` is not exhausted (#15, #16).
+- 6-second dial timeout and I/O deadline on `ssh-agent` Unix socket connections to prevent a hung or prompt-waiting agent from blocking `SSHPool`.
+- Documentation in `README.md` covering `ssh-agent` usage and Docker Desktop agent socket forwarding.
+
 ## [0.10.2] - 2026-12-01
 
 ### Added

@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -321,5 +322,33 @@ func TestSignerForKey_PassphraseKeyNotInAgentFails(t *testing.T) {
 	_, err := signerForKey(keyBytes, agentWith(agent.NewKeyring()))
 	if err == nil || !strings.Contains(err.Error(), "not loaded") {
 		t.Fatalf("expected not loaded error, got %v", err)
+	}
+}
+
+func TestSignerForKey_HungAgentTimesOut(t *testing.T) {
+	keyBytes, _ := encryptedTestKey(t)
+
+	clientConn, serverConn := net.Pipe()
+	t.Cleanup(func() {
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+	})
+
+	// Drain client writes without ever replying, simulating a hung agent or waiting prompt.
+	go func() {
+		_, _ = io.Copy(io.Discard, serverConn)
+	}()
+
+	start := time.Now()
+	_, err := signerForKey(keyBytes, func() (agent.Agent, error) {
+		return agentClientWithDeadline(clientConn, 100*time.Millisecond)
+	})
+	elapsed := time.Since(start)
+
+	if err == nil || !strings.Contains(err.Error(), "i/o timeout") {
+		t.Fatalf("expected i/o timeout error from hung ssh agent, got: %v", err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("expected hung agent to time out quickly, took %v", elapsed)
 	}
 }
