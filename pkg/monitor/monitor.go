@@ -143,7 +143,7 @@ func (m *Monitor) PollServer(parentCtx context.Context, srv config.ServerConfig)
 		Apps:       make(map[string]*models.KamalApp),
 	}
 
-	batchScript := `echo "___SECTION:SYS___" && uptime && nproc && echo "___SECTION:CPU___" && (grep -m1 -E '^(model name|Model)\s*:' /proc/cpuinfo 2>/dev/null || true) && echo "SOCKETS:$(grep 'physical id' /proc/cpuinfo 2>/dev/null | sort -u | wc -l)" && echo "___SECTION:PROC_STAT___" && (grep '^cpu[0-9]' /proc/stat 2>/dev/null || true) && echo "___SECTION:TOP___" && (top -bn1 | head -n 5 2>/dev/null || true) && echo "___SECTION:DISK___" && df -h / && echo "___SECTION:MEM___" && free -h && echo "___SECTION:HOST_UPDATES___" && (if [ -f /run/reboot-required ] || [ -f /var/run/reboot-required ]; then echo "REBOOT_REQUIRED:1"; elif command -v needs-restarting >/dev/null 2>&1; then if needs-restarting -r >/dev/null 2>&1; then echo "REBOOT_REQUIRED:0"; else echo "REBOOT_REQUIRED:1"; fi; else echo "REBOOT_REQUIRED:0"; fi; echo "REBOOT_PKGS_START"; cat /run/reboot-required.pkgs /var/run/reboot-required.pkgs 2>/dev/null | sort -u || true; echo "REBOOT_PKGS_END"; echo "UPDATES_START"; if [ -f /var/lib/update-notifier/updates-available ]; then cat /var/lib/update-notifier/updates-available 2>/dev/null || true; elif [ -f /var/run/motd.dynamic ]; then cat /var/run/motd.dynamic 2>/dev/null || true; fi; echo "UPDATES_END") && echo "___SECTION:STATS___" && (docker stats --no-stream --format '{{json .}}' 2>/dev/null || true) && echo "___SECTION:DOCKER___" && docker ps -a --format '{{json .}}' && echo "___SECTION:PROXY___" && (docker exec kamal-proxy kamal-proxy list 2>/dev/null || true) && echo "___SECTION:AUDIT___" && head -n 30 "$HOME"/.kamal/*-audit.log 2>/dev/null || true`
+	batchScript := `echo "___SECTION:SYS___" && uptime && nproc && echo "___SECTION:CPU___" && (grep -m1 -E '^(model name|Model)\s*:' /proc/cpuinfo 2>/dev/null || true) && echo "SOCKETS:$(grep 'physical id' /proc/cpuinfo 2>/dev/null | sort -u | wc -l)" && echo "___SECTION:PROC_STAT___" && (grep '^cpu[0-9]' /proc/stat 2>/dev/null || true) && echo "___SECTION:TOP___" && (top -bn1 | head -n 5 2>/dev/null || true) && echo "___SECTION:DISK___" && df -h / && echo "___SECTION:MEM___" && free -h && echo "___SECTION:HOST_UPDATES___" && (if [ -f /run/reboot-required ] || [ -f /var/run/reboot-required ]; then echo "REBOOT_REQUIRED:1"; elif command -v needs-restarting >/dev/null 2>&1; then if needs-restarting -r >/dev/null 2>&1; then echo "REBOOT_REQUIRED:0"; else echo "REBOOT_REQUIRED:1"; fi; else echo "REBOOT_REQUIRED:0"; fi; echo "REBOOT_PKGS_START"; cat /run/reboot-required.pkgs /var/run/reboot-required.pkgs 2>/dev/null | sort -u || true; echo "REBOOT_PKGS_END"; echo "UPDATES_START"; if [ -f /var/lib/update-notifier/updates-available ]; then cat /var/lib/update-notifier/updates-available 2>/dev/null || true; elif [ -f /var/run/motd.dynamic ]; then cat /var/run/motd.dynamic 2>/dev/null || true; fi; echo "UPDATES_END") && echo "___SECTION:STATS___" && (docker stats --no-stream --format '{{json .}}' 2>/dev/null || true) && echo "___SECTION:DOCKER___" && docker ps -a --format '{{json .}}' && echo "___SECTION:PROXY___" && (docker exec kamal-proxy kamal-proxy list 2>/dev/null || true) && echo "___SECTION:AUDIT___" && tail -v -n 30 "$HOME"/.kamal/*-audit.log 2>/dev/null || true`
 
 	out, err := m.pool.RunCommand(ctx, srv.Name, batchScript)
 	if err != nil {
@@ -344,28 +344,7 @@ func (m *Monitor) PollServer(parentCtx context.Context, srv config.ServerConfig)
 	}
 
 	// Parse Audit Logs
-	auditLogs := make(map[string][]models.DeployEvent)
-	if auditOut, ok := sectionMap["AUDIT"]; ok {
-		fileSections := strings.Split(auditOut, "==>")
-		for _, fSec := range fileSections {
-			fSec = strings.TrimSpace(fSec)
-			if fSec == "" {
-				continue
-			}
-			parts := strings.SplitN(fSec, "<==", 2)
-			if len(parts) == 2 {
-				filePath := strings.TrimSpace(parts[0])
-				body := parts[1]
-				idx := strings.LastIndex(filePath, "/")
-				fileName := filePath
-				if idx != -1 {
-					fileName = filePath[idx+1:]
-				}
-				appName := strings.TrimSuffix(fileName, "-audit.log")
-				auditLogs[appName] = parseAuditLines(body)
-			}
-		}
-	}
+	auditLogs := parseAuditSection(sectionMap["AUDIT"])
 
 	// Parse Docker Containers
 	if dockerOut, ok := sectionMap["DOCKER"]; ok {
@@ -576,6 +555,32 @@ func parseHostUpdates(body string, health *models.HostHealth) {
 	if len(summaryLines) > 0 {
 		health.UpdatesSummary = strings.Join(summaryLines, " ")
 	}
+}
+
+// parseAuditSection splits the output of `tail -v` over one or more
+// *-audit.log files into deploy events per app. The -v flag makes tail print
+// its "==> file <==" header even for a single file, which is the only way the
+// app name is known.
+func parseAuditSection(auditOut string) map[string][]models.DeployEvent {
+	auditLogs := make(map[string][]models.DeployEvent)
+	for _, fSec := range strings.Split(auditOut, "==>") {
+		fSec = strings.TrimSpace(fSec)
+		if fSec == "" {
+			continue
+		}
+		parts := strings.SplitN(fSec, "<==", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		filePath := strings.TrimSpace(parts[0])
+		fileName := filePath
+		if idx := strings.LastIndex(filePath, "/"); idx != -1 {
+			fileName = filePath[idx+1:]
+		}
+		appName := strings.TrimSuffix(fileName, "-audit.log")
+		auditLogs[appName] = parseAuditLines(parts[1])
+	}
+	return auditLogs
 }
 
 func parseAuditLines(body string) []models.DeployEvent {

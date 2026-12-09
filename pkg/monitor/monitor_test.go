@@ -345,3 +345,45 @@ cpu1 505 0 505 4090 0 0 0 0 0 0`
 		t.Errorf("expected ~10%% usage on core 1, got %.2f%%", usages2[1])
 	}
 }
+
+func TestParseAuditSection_SingleFile(t *testing.T) {
+	// `tail -v` over the one audit log a single-app host has.
+	out := `==> /root/.kamal/fire_tickets-audit.log <==
+[2026-12-07T20:52:19Z] [runner] [backup] Booted app version 77b58be
+[2026-12-07T20:52:28Z] [runner] [job] Booted app version 77b58be
+[2026-12-07T20:52:38Z] [runner] Pruned images
+`
+	logs := parseAuditSection(out)
+	events, ok := logs["fire_tickets"]
+	if !ok {
+		t.Fatalf("expected events for fire_tickets, got apps %v", logs)
+	}
+	if len(events) != 3 {
+		t.Fatalf("expected 3 events, got %d", len(events))
+	}
+	if events[0].Version != "77b58be" {
+		t.Errorf("expected version 77b58be, got %q", events[0].Version)
+	}
+	if events[2].Action != "Pruned images" {
+		t.Errorf("expected newest event last, got %q", events[2].Action)
+	}
+}
+
+func TestParseAuditSection_MultipleFiles(t *testing.T) {
+	out := `==> /home/deploy/.kamal/billing-audit.log <==
+[2026-12-01T10:00:00Z] [alice] Booted app version abc
+
+==> /home/deploy/.kamal/shop-audit.log <==
+[2026-12-02T10:00:00Z] [bob] Booted app version def
+`
+	logs := parseAuditSection(out)
+	if len(logs["billing"]) != 1 || len(logs["shop"]) != 1 {
+		t.Fatalf("expected one event each for billing and shop, got %v", logs)
+	}
+}
+
+func TestParseAuditSection_Empty(t *testing.T) {
+	if logs := parseAuditSection(""); len(logs) != 0 {
+		t.Fatalf("expected no apps, got %v", logs)
+	}
+}
