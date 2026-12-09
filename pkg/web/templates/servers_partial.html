@@ -230,7 +230,7 @@
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-[#21262d]">
-                        {{ range $app.DeployHistory }}
+                        {{ range newestFirst $app.DeployHistory }}
                         <tr class="hover:bg-[#1f242c]">
                           <td class="py-1 px-3 text-[#8b949e] whitespace-nowrap">{{ .Timestamp.Format "2006-01-02 15:04:05 MST" }}</td>
                           <td class="py-1 px-3 text-[#58a6ff] whitespace-nowrap">{{ .User }}</td>

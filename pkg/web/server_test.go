@@ -973,3 +973,30 @@ func TestPerHostServicesTogglePersistence(t *testing.T) {
 		t.Errorf("expected index.html to apply persisted host services state on load and refresh")
 	}
 }
+
+func TestNewestFirst(t *testing.T) {
+	at := func(s string) time.Time {
+		ts, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatalf("parse %q: %v", s, err)
+		}
+		return ts
+	}
+	// Audit-log order: oldest first, two events in the same second.
+	events := []models.DeployEvent{
+		{Timestamp: at("2026-12-01T10:00:00Z"), Action: "first deploy"},
+		{Timestamp: at("2026-12-07T20:52:37Z"), Action: "Pruned containers"},
+		{Timestamp: at("2026-12-07T20:52:37Z"), Action: "Tagging image"},
+		{Timestamp: at("2026-12-07T20:52:38Z"), Action: "Pruned images"},
+	}
+	got := newestFirst(events)
+	want := []string{"Pruned images", "Tagging image", "Pruned containers", "first deploy"}
+	for i, w := range want {
+		if got[i].Action != w {
+			t.Fatalf("position %d: got %q, want %q (all: %v)", i, got[i].Action, w, got)
+		}
+	}
+	if events[0].Action != "first deploy" {
+		t.Errorf("newestFirst changed its input: %v", events)
+	}
+}

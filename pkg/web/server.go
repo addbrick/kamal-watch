@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,21 @@ import (
 	"github.com/jefflunt/kamal-watch/pkg/monitor"
 	"github.com/jefflunt/kamal-watch/pkg/remote"
 )
+
+// newestFirst returns a copy of a deploy history sorted by timestamp, newest
+// first, for display. The model keeps the audit log's order, oldest first,
+// because the monitor reads the last event as the latest deploy. Events that
+// share a timestamp come out in reverse log order, so the newest still leads.
+func newestFirst(events []models.DeployEvent) []models.DeployEvent {
+	sorted := make([]models.DeployEvent, len(events))
+	for i, e := range events {
+		sorted[len(events)-1-i] = e
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return sorted[i].Timestamp.After(sorted[j].Timestamp)
+	})
+	return sorted
+}
 
 //go:embed templates/*
 var templateFS embed.FS
@@ -80,6 +96,7 @@ func NewServer(cfg *config.Config, mon *monitor.Monitor, pool *remote.SSHPool) (
 		"add": func(a, b int) int {
 			return a + b
 		},
+		"newestFirst": newestFirst,
 	}
 
 	tmpl, err := template.New("base").Funcs(funcMap).ParseFS(templateFS, "templates/*.html")
